@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ملاحظاتي</title>
+
+  <!-- إضافة manifest -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- لون شريط العنوان في الموبايل -->
+  <meta name="theme-color" content="#4CAF50">
+
+  <style>
+    /* (هنا نفس الستايل اللي في الكود السابق بالظبط) */
+    body {
+      font-family: Tahoma, Arial, sans-serif;
+      background: #f9f9f9;
+      margin: 0;
+      padding: 20px;
+      direction: rtl;
+    }
+    h1 {text-align:center;color:#333;margin-bottom:20px;}
+    .section{background:#fff;padding:15px;margin-bottom:15px;border-radius:10px;box-shadow:0 2px 5px rgba(0,0,0,0.1);}
+    .section-header{display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:bold;font-size:18px;padding:5px 0;}
+    .arrow{transition:transform 0.3s ease;display:inline-block;transform:rotate(0deg);font-size:18px;}
+    .arrow.collapsed{transform:rotate(-90deg);color:#007bff;}
+    .notes{margin-top:10px;overflow:hidden;transition:max-height 0.4s ease;}
+    .note{display:flex;align-items:center;margin-bottom:8px;padding:5px;border-radius:6px;}
+    .note input[type="text"]{flex:1;margin-right:8px;padding:5px;border:1px solid #ccc;border-radius:4px;}
+    .note.green{background:#e0f8e0;}
+    .note.red{background:#fde0e0;}
+    button,input[type="text"]{font-size:14px;}
+    .controls{display:flex;gap:8px;margin-top:8px;}
+    .delete-btn{background:#ff4d4d;color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;}
+    .delete-btn:hover{background:#e60000;}
+    .add-note-input{width:70%;padding:5px;border:1px solid #ccc;border-radius:4px;}
+    .add-btn{background:#4CAF50;color:white;padding:5px 10px;border:none;border-radius:4px;cursor:pointer;}
+    .add-btn:hover{background:#45a049;}
+    .add-section{text-align:center;margin-bottom:20px;}
+  </style>
+</head>
+<body>
+  <h1>ملاحظاتي</h1>
+
+  <div class="add-section">
+    <input type="text" id="newSection" placeholder="اسم القسم">
+    <button class="add-btn" onclick="addSection()">إضافة قسم</button>
+  </div>
+
+  <div id="sections"></div>
+
+  <script>
+    // تسجيل الـ Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js').then(function(reg) {
+        console.log('Service Worker مسجل:', reg);
+      });
+    }
+
+    let sections = JSON.parse(localStorage.getItem('sections') || '[]');
+    renderSections();
+
+    function saveSections() {
+      localStorage.setItem('sections', JSON.stringify(sections));
+    }
+
+    function addSection() {
+      const name = document.getElementById('newSection').value.trim();
+      if (!name) return;
+      sections.push({ name, notes: [], collapsed: false });
+      saveSections();
+      document.getElementById('newSection').value = '';
+      renderSections();
+    }
+
+    function toggleSection(index) {
+      sections[index].collapsed = !sections[index].collapsed;
+      saveSections();
+      renderSections();
+    }
+
+    function addNoteToSection(index, inputId) {
+      const input = document.getElementById(inputId);
+      const text = input.value.trim();
+      if (!text) return;
+      sections[index].notes.push({ text, done: false });
+      saveSections();
+      input.value = '';
+      renderSections();
+    }
+
+    function toggleNote(sectionIndex, noteIndex) {
+      sections[sectionIndex].notes[noteIndex].done = !sections[sectionIndex].notes[noteIndex].done;
+      saveSections();
+      renderSections();
+    }
+
+    function deleteNote(sectionIndex, noteIndex) {
+      sections[sectionIndex].notes.splice(noteIndex, 1);
+      saveSections();
+      renderSections();
+    }
+
+    function editSectionName(index) {
+      const newName = prompt('اسم القسم الجديد', sections[index].name);
+      if (newName) {
+        sections[index].name = newName;
+        saveSections();
+        renderSections();
+      }
+    }
+
+    function deleteSection(index) {
+      if (confirm('هل تريد حذف هذا القسم؟')) {
+        sections.splice(index, 1);
+        saveSections();
+        renderSections();
+      }
+    }
+
+    function renderSections() {
+      const container = document.getElementById('sections');
+      container.innerHTML = '';
+      sections.forEach((section, i) => {
+        const notesSorted = section.notes.slice().sort((a, b) => b.done - a.done);
+        const sectionDiv = document.createElement('div');
+        sectionDiv.className = 'section';
+
+        const header = document.createElement('div');
+        header.className = 'section-header';
+        header.innerHTML = `
+          <span onclick="toggleSection(${i})">
+            <span class="arrow ${section.collapsed ? 'collapsed' : ''}">▼</span>
+            ${section.name}
+          </span>
+          <span>
+            <button class="delete-btn" onclick="editSectionName(${i})">تعديل الاسم</button>
+            <button class="delete-btn" onclick="deleteSection(${i})">حذف القسم</button>
+          </span>
+        `;
+        sectionDiv.appendChild(header);
+
+        const notesDiv = document.createElement('div');
+        notesDiv.className = 'notes';
+        notesDiv.style.maxHeight = section.collapsed ? '0' : '1000px';
+
+        notesSorted.forEach((note, j) => {
+          const noteDiv = document.createElement('div');
+          noteDiv.className = 'note ' + (note.done ? 'green' : 'red');
+          noteDiv.innerHTML = `
+            <input type="checkbox" ${note.done ? 'checked' : ''} onchange="toggleNote(${i},${j})">
+            <input type="text" value="${note.text}" onchange="sections[${i}].notes[${j}].text=this.value;saveSections();">
+            <button class="delete-btn" onclick="deleteNote(${i},${j})">حذف</button>
+          `;
+          notesDiv.appendChild(noteDiv);
+        });
+
+        const addNoteDiv = document.createElement('div');
+        addNoteDiv.className = 'controls';
+        const inputId = `noteInput-${i}`;
+        addNoteDiv.innerHTML = `
+          <input type="text" id="${inputId}" class="add-note-input" placeholder="أضف ملاحظة">
+          <button class="add-btn" onclick="addNoteToSection(${i}, '${inputId}')">+</button>
+        `;
+        notesDiv.appendChild(addNoteDiv);
+
+        sectionDiv.appendChild(notesDiv);
+        container.appendChild(sectionDiv);
+      });
+    }
+  </script>
+</body>
+</html>
